@@ -2,9 +2,24 @@ import numpy as np
 import cv2 as cv
 
 cap = cv.VideoCapture(0, cv.CAP_DSHOW)
-prev_center = None
 
-meter_per_pixel = 0.003
+image_points = np.array([
+    [484, 111],
+    [497, 369],
+    [91,380],
+    [91,122]
+], dtype=np.float32)
+
+real_points = np.array([
+    [1.684, 0.762],
+    [1.684, 0],
+    [0, 0],
+    [0, 0.762]
+], dtype=np.float32)
+
+H, _ = cv.findHomography(image_points, real_points)
+
+prev_real = None
 
 fps = cap.get(cv.CAP_PROP_FPS)
 if fps == 0:
@@ -12,7 +27,6 @@ if fps == 0:
 
 while True:
     ret, frame = cap.read()
-
 
     hsv = cv.cvtColor(frame, cv.COLOR_BGR2HSV)
     lower_blue = np.array([90, 50, 50])
@@ -23,6 +37,7 @@ while True:
     contours, _ = cv.findContours(mask, cv.RETR_TREE, cv.CHAIN_APPROX_SIMPLE)
 
     center = None
+    real_center = None
 
     if len(contours) > 0:
         largest = max(contours, key=cv.contourArea)
@@ -34,20 +49,23 @@ while True:
             cv.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 0), thickness=2)
             cv.circle(frame, center, 5, (0, 0, 255), -1)
 
-    if center is not None and prev_center is not None:
-        dx = center[0] - prev_center[0]
-        dy = center[1] - prev_center[1]
+    if center is not None:
+        pt = np.array([[center]], dtype=np.float32)
+        transformed = cv.perspectiveTransform(pt, H)
+        real_center = transformed[0][0]
+
+    if real_center is not None and prev_real is not None:
+        dx = real_center[0] - prev_real[0]
+        dy = real_center[1] - prev_real[1]
 
         distance = (dx**2 + dy**2) ** 0.5
-
-        speed_pixels = distance * fps
-        speed_mps = speed_pixels * meter_per_pixel
+        speed_mps = distance * fps
 
         cv.putText(frame, f"Speed: {speed_mps:.2f} m/s", (50,50),
                    cv.FONT_HERSHEY_PLAIN, 2, (0, 255, 0), thickness=2)
 
-    if center is not None:
-        prev_center = center
+    if real_center is not None:
+        prev_real = real_center
 
     cv.imshow('Tracking', frame)
 
